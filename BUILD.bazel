@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-2.0
+
+load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+
+package(default_visibility = ["//visibility:public"])
+
+kernel_module(
+    name = "video_modules",
+    srcs = glob(
+        [
+            "Kbuild",
+            "Makefile",
+            "**/*.c",
+            "**/*.h",
+        ],
+        exclude = ["dt/**"],
+    ) + [
+        "//vendor/qcom/opensource/platform-drivers:shared_compat_sources",
+        "//vendor/qcom/opensource/mm-drivers:mm_drivers_headers",
+        "//vendor/qcom/opensource/mmrm-driver:mmrm_headers",
+    ],
+    outs = ["msm_video.ko"],
+    kernel_build = "//device/oneplus/aston:aston_kernel",
+    makefile = ["Makefile"],
+    deps = [
+        "//vendor/qcom/opensource/platform-drivers:platform_modules",
+        "//vendor/qcom/opensource/mm-drivers:mm_drivers_modules",
+        "//vendor/qcom/opensource/mmrm-driver:mmrm_modules",
+    ],
+)
