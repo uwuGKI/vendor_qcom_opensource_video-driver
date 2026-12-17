@@ -173,13 +173,24 @@ enum v4l2_mpeg_vidc_metadata_bits {
 #define V4L2_CID_MPEG_VIDC_METADATA_MAX_NUM_REORDER_FRAMES                   \
 	(V4L2_CID_MPEG_VIDC_BASE + 0x30)
 /* Control IDs for AV1 */
+#if defined(__KERNEL__) && defined(V4L2_CID_MPEG_VIDEO_AV1_PROFILE)
+/* Reuse the 6.18 enum values with the downstream control ID. */
+#undef V4L2_CID_MPEG_VIDEO_AV1_PROFILE
+#define V4L2_CID_MPEG_VIDEO_AV1_PROFILE        (V4L2_CID_MPEG_VIDC_BASE + 0x31)
+#else
 #define V4L2_CID_MPEG_VIDEO_AV1_PROFILE        (V4L2_CID_MPEG_VIDC_BASE + 0x31)
 enum v4l2_mpeg_video_av1_profile {
 	V4L2_MPEG_VIDEO_AV1_PROFILE_MAIN            = 0,
 	V4L2_MPEG_VIDEO_AV1_PROFILE_HIGH            = 1,
 	V4L2_MPEG_VIDEO_AV1_PROFILE_PROFESSIONAL    = 2,
 };
+#endif
 
+#if defined(__KERNEL__) && defined(V4L2_CID_MPEG_VIDEO_AV1_LEVEL)
+/* Reuse the 6.18 enum values with the downstream control ID. */
+#undef V4L2_CID_MPEG_VIDEO_AV1_LEVEL
+#define V4L2_CID_MPEG_VIDEO_AV1_LEVEL           (V4L2_CID_MPEG_VIDC_BASE + 0x32)
+#else
 #define V4L2_CID_MPEG_VIDEO_AV1_LEVEL           (V4L2_CID_MPEG_VIDC_BASE + 0x32)
 enum v4l2_mpeg_video_av1_level {
 	V4L2_MPEG_VIDEO_AV1_LEVEL_2_0  = 0,
@@ -207,6 +218,7 @@ enum v4l2_mpeg_video_av1_level {
 	V4L2_MPEG_VIDEO_AV1_LEVEL_7_2  = 22,
 	V4L2_MPEG_VIDEO_AV1_LEVEL_7_3  = 23,
 };
+#endif
 
 #define V4L2_CID_MPEG_VIDEO_AV1_TIER        (V4L2_CID_MPEG_VIDC_BASE + 0x33)
 enum v4l2_mpeg_video_av1_tier {

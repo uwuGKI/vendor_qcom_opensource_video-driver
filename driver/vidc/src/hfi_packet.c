@@ -316,6 +316,11 @@ int get_hfi_buffer(struct msm_vidc_inst *inst,
 		buf->flags |= HFI_BUF_HOST_FLAG_RELEASE;
 	if (buffer->flags & MSM_VIDC_BUF_FLAG_CODECCONFIG)
 		buf->flags |= HFI_BUF_HOST_FLAG_CODEC_CONFIG;
+	if (buffer->type == MSM_VIDC_BUF_ARP && buffer->region == MSM_VIDC_NON_SECURE) {
+		if (is_secure_session(inst))
+			return -EINVAL;
+		buf->flags |= HFI_BUF_HOST_FLAGS_CB_NON_SECURE;
+	}
 	buf->timestamp = buffer->timestamp;
 
 	return 0;

@@ -347,7 +347,7 @@ static int msm_vidc_packetize_control(struct msm_vidc_inst *inst,
 		payload = *(u16 *)hfi_val;
 
 	i_vpr_h(inst, FMT_STRING_SET_CAP,
-		cap_name(cap_id), inst->capabilities->cap[cap_id].value, payload);
+		cap_name(cap_id), inst->capabilities->cap[cap_id].value, (u32)payload);
 
 	rc = venus_hfi_session_property(inst,
 		inst->capabilities->cap[cap_id].hfi_id,
@@ -778,7 +778,7 @@ error:
 	return rc;
 }
 
-void msm_vidc_add_volatile_flag(struct v4l2_ctrl *ctrl)
+static void msm_vidc_add_volatile_flag(struct v4l2_ctrl *ctrl)
 {
 	if (ctrl->id == V4L2_CID_MIN_BUFFERS_FOR_OUTPUT ||
 		ctrl->id == V4L2_CID_MIN_BUFFERS_FOR_CAPTURE ||
@@ -4623,7 +4623,7 @@ int msm_vidc_set_ir_period(void *instance,
 		ir_type = HFI_PROP_IR_CYCLIC_PERIOD;
 	} else {
 		i_vpr_e(inst, "%s: invalid ir_type %d\n",
-			__func__, inst->capabilities->cap[IR_TYPE]);
+			__func__, inst->capabilities->cap[IR_TYPE].value);
 		return -EINVAL;
 	}
 
@@ -4733,27 +4733,6 @@ int msm_vidc_set_u32_enum(void *instance,
 
 	rc = msm_vidc_packetize_control(inst, cap_id, HFI_PAYLOAD_U32_ENUM,
 		&hfi_value, sizeof(u32), __func__);
-	if (rc)
-		return rc;
-
-	return rc;
-}
-
-int msm_vidc_set_s32(void *instance,
-	enum msm_vidc_inst_capability_type cap_id)
-{
-	int rc = 0;
-	struct msm_vidc_inst *inst = (struct msm_vidc_inst *)instance;
-	s32 hfi_value = 0;
-
-	if (!inst || !inst->capabilities) {
-		d_vpr_e("%s: invalid params\n", __func__);
-		return -EINVAL;
-	}
-	hfi_value = inst->capabilities->cap[cap_id].value;
-
-	rc = msm_vidc_packetize_control(inst, cap_id, HFI_PAYLOAD_S32,
-		&hfi_value, sizeof(s32), __func__);
 	if (rc)
 		return rc;
 

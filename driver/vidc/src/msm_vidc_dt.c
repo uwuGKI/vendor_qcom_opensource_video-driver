@@ -515,7 +515,7 @@ static int msm_vidc_load_regulator_table(struct msm_vidc_core *core)
 			d_vpr_e("Failed to alloc memory for regulator name\n");
 			goto err_reg_name_alloc;
 		}
-		strlcpy(rinfo->name, domains_property->name,
+		strscpy(rinfo->name, domains_property->name,
 			(supply - domains_property->name) + 1);
 
 		rinfo->has_hw_power_collapse = of_property_read_bool(
@@ -690,8 +690,9 @@ static int msm_vidc_read_resources_from_dt(struct platform_device *pdev)
 	d_vpr_h("%s: register base %pa, size %#x\n",
 		__func__, &dt->register_base, dt->register_size);
 
-	kres = platform_get_resource(pdev, IORESOURCE_IRQ, 0);
-	dt->irq = kres ? kres->start : -1;
+	rc = platform_get_irq_optional(pdev, 0);
+	dt->irq = (rc > 0) ? rc : -1;
+	rc = 0;
 	d_vpr_h("%s: irq %d\n", __func__, dt->irq);
 
 	rc = msm_vidc_load_fw_name(core);
@@ -773,7 +774,7 @@ static int msm_vidc_setup_context_bank(struct msm_vidc_core *core,
 		struct context_bank_info *cb, struct device *dev)
 {
 	int rc = 0;
-	struct bus_type *bus;
+	const struct bus_type *bus;
 
 	if (!core || !dev || !cb) {
 		d_vpr_e("%s: Invalid Input params\n", __func__);
@@ -796,21 +797,25 @@ static int msm_vidc_setup_context_bank(struct msm_vidc_core *core,
 	}
 
 	/*
-	 * When memory is fragmented, below configuration increases the
-	 * possibility to get a mapping for buffer in the configured CB.
-	 */
-	iommu_dma_enable_best_fit_algo(cb->dev);
-
-	/*
 	 * configure device segment size and segment boundary to ensure
 	 * iommu mapping returns one mapping (which is required for partial
 	 * cache operations)
 	 */
-	if (!dev->dma_parms)
+	if (!dev->dma_parms) {
 		dev->dma_parms =
 			devm_kzalloc(dev, sizeof(*dev->dma_parms), GFP_KERNEL);
+		if (!dev->dma_parms)
+			return -ENOMEM;
+	}
 	dma_set_max_seg_size(dev, (unsigned int)DMA_BIT_MASK(32));
 	dma_set_seg_boundary(dev, (unsigned long)DMA_BIT_MASK(64));
+	if (cb->addr_range.size) {
+		u64 dma_limit = (u64)cb->addr_range.start +
+				(u64)cb->addr_range.size - 1ULL;
+		if (!dev->dma_mask)
+			dev->dma_mask = &dev->coherent_dma_mask;
+		dma_set_mask_and_coherent(dev, dma_limit);
+	}
 
 	d_vpr_h("Attached %s and created mapping\n", dev_name(dev));
 	d_vpr_h(

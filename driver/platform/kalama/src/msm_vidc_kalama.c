@@ -4,6 +4,7 @@
  * Copyright (c) 2021 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
+#include <linux/of.h>
 #include <soc/qcom/of_common.h>
 
 #include "msm_vidc_kalama.h"
@@ -2439,7 +2440,7 @@ static const struct msm_vidc_platform_data kalama_data = {
 	.ubwc_config = ubwc_config_kalama,
 };
 
-int msm_vidc_kalama_check_ddr_type(void)
+static int msm_vidc_kalama_check_ddr_type(void)
 {
 	u32 ddr_type;
 
@@ -2474,11 +2475,18 @@ static int msm_vidc_init_data(struct msm_vidc_core *core)
 
 int msm_vidc_init_platform_kalama(struct msm_vidc_core *core, struct device *dev)
 {
+	struct device_node *nonpixel;
 	int rc = 0;
 
 	rc = msm_vidc_init_data(core);
 	if (rc)
 		return rc;
+
+	/* Iris Gen2 supports an explicit non-secure bank for normal encoder ARP. */
+	nonpixel = of_get_child_by_name(dev->of_node, "secure_non_pixel_cb");
+	core->platform->data.non_secure_encoder_arp = nonpixel &&
+		of_property_match_string(nonpixel, "status", "disabled") == 0;
+	of_node_put(nonpixel);
 
 	return 0;
 }

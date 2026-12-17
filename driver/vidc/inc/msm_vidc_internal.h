@@ -868,9 +868,7 @@ struct msm_vidc_alloc {
 	u8                          secure:1;
 	u8                          map_kernel:1;
 	struct dma_buf             *dmabuf;
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5,15,0))
-	struct dma_buf_map          dmabuf_map;
-#endif
+	struct iosys_map            dmabuf_map;
 	void                       *kvaddr;
 };
 
@@ -899,6 +897,7 @@ struct msm_vidc_mappings {
 struct msm_vidc_buffer {
 	struct list_head                   list;
 	enum msm_vidc_buffer_type          type;
+	enum msm_vidc_buffer_region        region;
 	u32                                index;
 	int                                fd;
 	u32                                buffer_size;
@@ -993,7 +992,7 @@ struct msm_vidc_stability {
 
 struct msm_vidc_sfr {
 	u32 bufSize;
-	u8 rg_data[1];
+	u8 rg_data[];
 };
 
 #define call_mem_op(c, op, ...)			\

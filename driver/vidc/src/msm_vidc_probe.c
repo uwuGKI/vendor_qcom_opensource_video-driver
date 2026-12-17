@@ -19,14 +19,10 @@
 #include "msm_vidc_core.h"
 #include "msm_vidc_memory.h"
 #include "venus_hfi.h"
-#include "video_generated_h"
 
 #define BASE_DEVICE_NUMBER 32
 
 struct msm_vidc_core *g_core;
-
-const char video_banner[] = "Video-Banner: (" VIDEO_COMPILE_BY "@"
-	VIDEO_COMPILE_HOST ") (" VIDEO_COMPILE_TIME ")";
 
 static int msm_vidc_deinit_irq(struct msm_vidc_core *core)
 {
@@ -496,7 +492,7 @@ static int msm_vidc_remove_context_bank(struct platform_device *pdev)
 	return 0;
 }
 
-static int msm_vidc_remove(struct platform_device *pdev)
+static void msm_vidc_remove(struct platform_device *pdev)
 {
 	/*
 	 * Sub devices remove will be triggered by of_platform_depopulate()
@@ -504,15 +500,13 @@ static int msm_vidc_remove(struct platform_device *pdev)
 	 * sub-device remove.
 	 */
 	if (of_device_is_compatible(pdev->dev.of_node, "qcom,msm-vidc")) {
-		return msm_vidc_remove_video_device(pdev);
+		msm_vidc_remove_video_device(pdev);
 	} else if (of_device_is_compatible(pdev->dev.of_node,
 				"qcom,msm-vidc,context-bank")) {
-		return msm_vidc_remove_context_bank(pdev);
+		msm_vidc_remove_context_bank(pdev);
+	} else {
+		WARN_ON_ONCE(1);
 	}
-
-	/* How did we end up here? */
-	WARN_ON(1);
-	return -EINVAL;
 }
 
 static int msm_vidc_probe_video_device(struct platform_device *pdev)
@@ -810,7 +804,7 @@ static int __init msm_vidc_init(void)
 {
 	int rc = 0;
 
-	d_vpr_h("%s: %s\n", __func__, video_banner);
+	d_vpr_h("%s()\n", __func__);
 
 	rc = platform_driver_register(&msm_vidc_driver);
 	if (rc) {
@@ -833,5 +827,7 @@ static void __exit msm_vidc_exit(void)
 module_init(msm_vidc_init);
 module_exit(msm_vidc_exit);
 
-MODULE_SOFTDEP("pre: subsys-pil-tz msm-mmrm");
+MODULE_SOFTDEP("pre: qcom-dma-heaps");
+MODULE_DESCRIPTION("Qualcomm Kalama Iris3 V4L2 video codec");
 MODULE_LICENSE("GPL v2");
+MODULE_IMPORT_NS("DMA_BUF");

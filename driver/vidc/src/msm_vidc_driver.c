@@ -4,6 +4,7 @@
  * Copyright (c) 2023, Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
+#include <linux/vmalloc.h>
 #include <linux/iommu.h>
 #include <linux/workqueue.h>
 #include <media/v4l2_vidc_extensions.h>
@@ -29,7 +30,7 @@
 extern struct msm_vidc_core *g_core;
 
 #define is_odd(val) ((val) % 2 == 1)
-#define in_range(val, min, max) (((min) <= (val)) && ((val) <= (max)))
+#define is_in_range(val, min, max) (((min) <= (val)) && ((val) <= (max)))
 #define COUNT_BITS(a, out) {       \
 	while ((a) >= 1) {          \
 		(out) += (a) & (1); \
@@ -349,7 +350,7 @@ exit:
 	return name;
 }
 
-const char *sub_state_name(enum msm_vidc_sub_state sub_state)
+static const char *sub_state_name(enum msm_vidc_sub_state sub_state)
 {
 	switch (sub_state) {
 	case MSM_VIDC_DRAIN:               return "DRAIN ";
@@ -673,7 +674,7 @@ enum msm_vidc_buffer_type v4l2_type_to_driver(u32 type, const char *func)
 	return buffer_type;
 }
 
-u32 v4l2_type_from_driver(enum msm_vidc_buffer_type buffer_type,
+static u32 v4l2_type_from_driver(enum msm_vidc_buffer_type buffer_type,
 	const char *func)
 {
 	u32 type = 0;
@@ -1144,12 +1145,14 @@ int v4l2_type_to_driver_port(struct msm_vidc_inst *inst, u32 type,
 u32 msm_vidc_get_buffer_region(struct msm_vidc_inst *inst,
 	enum msm_vidc_buffer_type buffer_type, const char *func)
 {
+	struct msm_vidc_core *core = inst->core;
 	u32 region = MSM_VIDC_NON_SECURE;
 
 	if (!is_secure_session(inst)) {
 		switch (buffer_type) {
 		case MSM_VIDC_BUF_ARP:
-			region = MSM_VIDC_SECURE_NONPIXEL;
+			region = is_encode_session(inst) && core->platform->data.non_secure_encoder_arp ?
+				MSM_VIDC_NON_SECURE : MSM_VIDC_SECURE_NONPIXEL;
 			break;
 		case MSM_VIDC_BUF_INPUT:
 			if (is_encode_session(inst))
@@ -1482,10 +1485,10 @@ int msm_vidc_change_sub_state(struct msm_vidc_inst *inst,
 
 	/* print substates only when there is a change */
 	if (inst->sub_state != prev_sub_state) {
-		strlcpy(inst->sub_state_name, "\0", sizeof(inst->sub_state_name));
+		strscpy(inst->sub_state_name, "\0", sizeof(inst->sub_state_name));
 		for (i = 0; i < MSM_VIDC_MAX_SUB_STATES; i++) {
 			if (inst->sub_state == MSM_VIDC_SUB_STATE_NONE) {
-				strlcpy(inst->sub_state_name, "SUB_STATE_NONE",
+				strscpy(inst->sub_state_name, "SUB_STATE_NONE",
 					sizeof(inst->sub_state_name));
 				break;
 			}
@@ -2458,7 +2461,7 @@ int msm_vidc_state_change_psc_last_flag(struct msm_vidc_inst *inst)
 	return rc;
 }
 
-int msm_vidc_get_fence_fd(struct msm_vidc_inst *inst, int *fence_fd)
+static int msm_vidc_get_fence_fd(struct msm_vidc_inst *inst, int *fence_fd)
 {
 	int rc = 0;
 	struct msm_vidc_fence *fence, *dummy_fence;
@@ -2630,7 +2633,7 @@ static int vb2_buffer_to_driver(struct vb2_buffer *vb2,
 	return rc;
 }
 
-int msm_vidc_process_readonly_buffers(struct msm_vidc_inst *inst,
+static int msm_vidc_process_readonly_buffers(struct msm_vidc_inst *inst,
 	struct msm_vidc_buffer *buf)
 {
 	int rc = 0;
@@ -2666,7 +2669,7 @@ int msm_vidc_process_readonly_buffers(struct msm_vidc_inst *inst,
 	return rc;
 }
 
-int msm_vidc_memory_unmap_completely(struct msm_vidc_inst *inst,
+static int msm_vidc_memory_unmap_completely(struct msm_vidc_inst *inst,
 	struct msm_vidc_map *map)
 {
 	int rc = 0;
@@ -2814,7 +2817,7 @@ int msm_vidc_update_input_rate(struct msm_vidc_inst *inst, struct vb2_buffer *vb
 	return 0;
 }
 
-int msm_vidc_flush_input_timer(struct msm_vidc_inst *inst)
+static int msm_vidc_flush_input_timer(struct msm_vidc_inst *inst)
 {
 	struct msm_vidc_input_timer *input_timer, *dummy_timer;
 
@@ -3086,7 +3089,7 @@ int msm_vidc_ts_reorder_get_first_timestamp(struct msm_vidc_inst *inst, u64 *tim
 
 	/* check if list empty */
 	if (list_empty(&inst->ts_reorder.list)) {
-		i_vpr_e(inst, "%s: list empty. ts %lld\n", __func__, timestamp);
+		i_vpr_e(inst, "%s: list empty\n", __func__);
 		return -EINVAL;
 	}
 
@@ -3151,7 +3154,7 @@ int msm_vidc_put_delayed_unmap(struct msm_vidc_inst *inst, struct msm_vidc_map *
 	}
 
 	if (!map->skip_delayed_unmap) {
-		i_vpr_e(inst, "%s: no delayed unmap, addr %#x\n",
+		i_vpr_e(inst, "%s: no delayed unmap, addr %#llx\n",
 			__func__, map->device_addr);
 		return -EINVAL;
 	}
@@ -3164,7 +3167,7 @@ int msm_vidc_put_delayed_unmap(struct msm_vidc_inst *inst, struct msm_vidc_map *
 	return rc;
 }
 
-int msm_vidc_unmap_buffers(struct msm_vidc_inst *inst,
+static int msm_vidc_unmap_buffers(struct msm_vidc_inst *inst,
 	enum msm_vidc_buffer_type type)
 {
 	int rc = 0;
@@ -4005,7 +4008,7 @@ int msm_vidc_destroy_internal_buffer(struct msm_vidc_inst *inst,
 		return 0;
 	}
 
-	i_vpr_h(inst, "%s: destroy: type: %8s, size: %9u, device_addr %#x\n", __func__,
+	i_vpr_h(inst, "%s: destroy: type: %8s, size: %9u, device_addr %#llx\n", __func__,
 		buf_name(buffer->type), buffer->buffer_size, buffer->device_addr);
 
 	buffers = msm_vidc_get_buffers(inst, buffer->type, __func__);
@@ -4133,12 +4136,12 @@ int msm_vidc_create_internal_buffer(struct msm_vidc_inst *inst,
 	buffer->type = buffer_type;
 	buffer->index = index;
 	buffer->buffer_size = buffers->size;
-	list_add_tail(&buffer->list, &buffers->list);
 
 	alloc = msm_memory_pool_alloc(inst, MSM_MEM_POOL_ALLOC);
 	if (!alloc) {
 		i_vpr_e(inst, "%s: alloc failed\n", __func__);
-		return -ENOMEM;
+		rc = -ENOMEM;
+		goto free_buffer;
 	}
 	INIT_LIST_HEAD(&alloc->list);
 	alloc->type = buffer_type;
@@ -4148,13 +4151,13 @@ int msm_vidc_create_internal_buffer(struct msm_vidc_inst *inst,
 	alloc->secure = is_secure_region(alloc->region);
 	rc = msm_vidc_memory_alloc(inst->core, alloc);
 	if (rc)
-		return -ENOMEM;
-	list_add_tail(&alloc->list, &allocations->list);
+		goto free_alloc;
 
 	map = msm_memory_pool_alloc(inst, MSM_MEM_POOL_MAP);
 	if (!map) {
 		i_vpr_e(inst, "%s: map alloc failed\n", __func__);
-		return -ENOMEM;
+		rc = -ENOMEM;
+		goto release_dmabuf;
 	}
 	INIT_LIST_HEAD(&map->list);
 	map->type = alloc->type;
@@ -4162,15 +4165,28 @@ int msm_vidc_create_internal_buffer(struct msm_vidc_inst *inst,
 	map->dmabuf = alloc->dmabuf;
 	rc = msm_vidc_memory_map(inst->core, map);
 	if (rc)
-		return -ENOMEM;
-	list_add_tail(&map->list, &mappings->list);
+		goto free_map;
 
 	buffer->dmabuf = alloc->dmabuf;
 	buffer->device_addr = map->device_addr;
-	i_vpr_h(inst, "%s: create: type: %8s, size: %9u, device_addr %#x\n", __func__,
+	buffer->region = map->region;
+	list_add_tail(&map->list, &mappings->list);
+	list_add_tail(&alloc->list, &allocations->list);
+	list_add_tail(&buffer->list, &buffers->list);
+	i_vpr_h(inst, "%s: create: type: %8s, size: %9u, device_addr %#llx\n", __func__,
 		buf_name(buffer_type), buffers->size, buffer->device_addr);
 
 	return 0;
+
+free_map:
+	msm_memory_pool_free(inst, map);
+release_dmabuf:
+	msm_vidc_memory_free(inst->core, alloc);
+free_alloc:
+	msm_memory_pool_free(inst, alloc);
+free_buffer:
+	msm_memory_pool_free(inst, buffer);
+	return rc;
 }
 
 int msm_vidc_create_internal_buffers(struct msm_vidc_inst *inst,
@@ -4252,7 +4268,7 @@ int msm_vidc_queue_internal_buffers(struct msm_vidc_inst *inst,
 		/* mark queued */
 		buffer->attr |= MSM_VIDC_ATTR_QUEUED;
 
-		i_vpr_h(inst, "%s: queue: type: %8s, size: %9u, device_addr %#x\n", __func__,
+		i_vpr_h(inst, "%s: queue: type: %8s, size: %9u, device_addr %#llx\n", __func__,
 			buf_name(buffer->type), buffer->buffer_size, buffer->device_addr);
 	}
 
@@ -4333,7 +4349,7 @@ int msm_vidc_release_internal_buffers(struct msm_vidc_inst *inst,
 		/* mark pending release */
 		buffer->attr |= MSM_VIDC_ATTR_PENDING_RELEASE;
 
-		i_vpr_h(inst, "%s: release: type: %8s, size: %9u, device_addr %#x\n", __func__,
+		i_vpr_h(inst, "%s: release: type: %8s, size: %9u, device_addr %#llx\n", __func__,
 			buf_name(buffer->type), buffer->buffer_size, buffer->device_addr);
 	}
 
@@ -4428,7 +4444,6 @@ int msm_vidc_event_queue_init(struct msm_vidc_inst *inst)
 
 	v4l2_fh_init(&inst->event_handler, &core->vdev[index].vdev);
 	inst->event_handler.ctrl_handler = &inst->ctrl_handler;
-	v4l2_fh_add(&inst->event_handler);
 
 	return rc;
 }
@@ -4448,7 +4463,6 @@ int msm_vidc_event_queue_deinit(struct msm_vidc_inst *inst)
 		return 0;
 	}
 
-	v4l2_fh_del(&inst->event_handler);
 	v4l2_fh_exit(&inst->event_handler);
 
 	return rc;
@@ -4553,6 +4567,8 @@ int msm_vidc_vb2_queue_init(struct msm_vidc_inst *inst)
 		goto fail_in_meta_alloc;
 
 	/* do input meta port queues initialization */
+	inst->bufq[INPUT_META_PORT].vb2q->lock = &inst->request_lock;
+	inst->bufq[INPUT_META_PORT].vb2q->dev = &core->pdev->dev;
 	rc = vb2q_init(inst, inst->bufq[INPUT_META_PORT].vb2q, INPUT_META_PLANE);
 	if (rc)
 		goto fail_in_meta_vb2q_init;
@@ -4563,6 +4579,8 @@ int msm_vidc_vb2_queue_init(struct msm_vidc_inst *inst)
 		goto fail_out_meta_alloc;
 
 	/* do output meta port queues initialization */
+	inst->bufq[OUTPUT_META_PORT].vb2q->lock = &inst->request_lock;
+	inst->bufq[OUTPUT_META_PORT].vb2q->dev = &core->pdev->dev;
 	rc = vb2q_init(inst, inst->bufq[OUTPUT_META_PORT].vb2q, OUTPUT_META_PLANE);
 	if (rc)
 		goto fail_out_meta_vb2q_init;
@@ -4928,7 +4946,7 @@ int msm_vidc_session_close(struct msm_vidc_inst *inst)
 
 	inst->state = MSM_VIDC_CLOSE;
 	inst->sub_state = MSM_VIDC_SUB_STATE_NONE;
-	strlcpy(inst->sub_state_name, "SUB_STATE_NONE", sizeof(inst->sub_state_name));
+	strscpy(inst->sub_state_name, "SUB_STATE_NONE", sizeof(inst->sub_state_name));
 	msm_vidc_remove_session(inst);
 
 	return rc;
@@ -5212,7 +5230,7 @@ error:
 	return rc;
 }
 
-int msm_vidc_core_deinit_locked(struct msm_vidc_core *core, bool force)
+static int msm_vidc_core_deinit_locked(struct msm_vidc_core *core, bool force)
 {
 	int rc = 0;
 	struct msm_vidc_inst *inst, *dummy;
@@ -5879,7 +5897,7 @@ int msm_vidc_flush_delayed_unmap_buffers(struct msm_vidc_inst *inst,
 			if (!found) {
 				if (map->refcount > 1) {
 					i_vpr_e(inst,
-						"%s: unexpected map refcount: %u device addr %#x\n",
+						"%s: unexpected map refcount: %u device addr %#llx\n",
 						__func__, map->refcount, map->device_addr);
 					msm_vidc_change_state(inst, MSM_VIDC_ERROR, __func__);
 				}
@@ -5932,7 +5950,7 @@ void msm_vidc_destroy_buffers(struct msm_vidc_inst *inst)
 			continue;
 		list_for_each_entry_safe(buf, dummy, &buffers->list, list) {
 			i_vpr_h(inst,
-				"destroying internal buffer: type %d idx %d fd %d addr %#x size %d\n",
+				"destroying internal buffer: type %d idx %d fd %d addr %#llx size %d\n",
 				buf->type, buf->index, buf->fd, buf->device_addr, buf->buffer_size);
 			msm_vidc_destroy_internal_buffer(inst, buf);
 		}
@@ -5996,7 +6014,7 @@ void msm_vidc_destroy_buffers(struct msm_vidc_inst *inst)
 	}
 
 	list_for_each_entry_safe(dbuf, dummy_dbuf, &inst->dmabuf_tracker, list) {
-		i_vpr_e(inst, "%s: removing dma_buf %#x, refcount %u\n",
+		i_vpr_e(inst, "%s: removing dma_buf %pK, refcount %u\n",
 			__func__, dbuf->dmabuf, dbuf->refcount);
 		msm_vidc_memory_put_dmabuf_completely(inst, dbuf);
 	}
@@ -6676,8 +6694,8 @@ static bool msm_vidc_allow_image_encode_session(struct msm_vidc_inst *inst)
 	min_height = capability->cap[FRAME_HEIGHT].min;
 	max_height = capability->cap[FRAME_HEIGHT].max;
 	fmt = &inst->fmts[INPUT_PORT];
-	if (!in_range(fmt->fmt.pix_mp.width, min_width, max_width) ||
-		!in_range(fmt->fmt.pix_mp.height, min_height, max_height)) {
+	if (!is_in_range(fmt->fmt.pix_mp.width, min_width, max_width) ||
+		!is_in_range(fmt->fmt.pix_mp.height, min_height, max_height)) {
 		i_vpr_e(inst, "unsupported wxh [%u x %u], allowed [%u x %u] to [%u x %u]\n",
 			fmt->fmt.pix_mp.width, fmt->fmt.pix_mp.height,
 			min_width, min_height, max_width, max_height);
@@ -6793,8 +6811,8 @@ static int msm_vidc_check_resolution_supported(struct msm_vidc_inst *inst)
 
 	/* check if input width and height is in supported range */
 	if (is_decode_session(inst) || is_encode_session(inst)) {
-		if (!in_range(width, min_width, max_width) ||
-			!in_range(height, min_height, max_height)) {
+		if (!is_in_range(width, min_width, max_width) ||
+			!is_in_range(height, min_height, max_height)) {
 			i_vpr_e(inst,
 				"%s: unsupported input wxh [%u x %u], allowed range: [%u x %u] to [%u x %u]\n",
 				__func__, width, height, min_width,

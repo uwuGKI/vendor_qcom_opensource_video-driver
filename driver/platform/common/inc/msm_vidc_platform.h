@@ -114,6 +114,7 @@ struct msm_vidc_platform_data {
 	unsigned int efuse_data_size;
 	unsigned int sku_version;
 	unsigned int vpu_ver;
+	bool non_secure_encoder_arp;
 };
 
 struct msm_vidc_platform {
